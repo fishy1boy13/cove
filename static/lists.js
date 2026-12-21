@@ -1,5 +1,6 @@
 /* Shopping and To-do tabs: paper-pad rows with ticks, aisle groups for the shop list, offline-safe closes.
-   To-do rows are numbered, and ticked ones move to a done list at #mine/done and #todo/done. */
+   To-do rows are numbered, and ticked ones move to a done list at #mine/done and #todo/done.
+   Checked-off shopping is at #shop/done, one page per day. */
 (function(){
 const Pad = window.Pad;
 
@@ -19,7 +20,7 @@ function tickHandler(which, title, counter, stockBox){
     headerCount(title, counter.n);
     let res;
     try {
-      const body = which === 'shop' ? {stock: stockBox.checked} : {at: new Date().toISOString()};
+      const body = which === 'shop' ? {stock: stockBox.checked, at: new Date().toISOString()} : {at: new Date().toISOString()};
       res = await Pad.api('POST', '/api/lists/' + which + '/' + encodeURIComponent(item.id) + '/close', body, {queue:true});
     } catch(e){
       row.classList.remove('done');
@@ -79,12 +80,49 @@ async function donePage(box, which, title){
   })));
 }
 
+/* Checked-off shopping, one page per day that has items (newest day first, the phone's own time zone).
+   Items from before finish times were recorded share one last page. */
+let shopDay = null;  // the day being viewed, so a refresh on focus stays on it; the shopping list itself resets it
+async function shopDonePage(box){
+  Pad.setHeader('Checked off', null, '');
+  Pad.headerAction('Back to Shopping', BACK_ICON, () => Pad.open('shop'));
+  const items = (await Pad.api('GET', '/api/lists/shop/done')).items || [];
+  if (!items.length){ Pad.setHeader('Checked off', 0, 'items'); box.append(Pad.el('div', 'empty', 'Nothing checked off yet.')); return; }
+  const days = new Map();
+  for (const it of items){
+    const day = it.done_at ? Pad.today(new Date(it.done_at)) : '';
+    if (!days.has(day)) days.set(day, []);
+    days.get(day).push(it);
+  }
+  const keys = [...days.keys()];
+  let at = Math.max(0, keys.indexOf(shopDay));
+  const older = Pad.el('button', {class:'btn ghost', type:'button', 'aria-label':'Older day', onclick: () => go(1)}, '‹');
+  const newer = Pad.el('button', {class:'btn ghost', type:'button', 'aria-label':'Newer day', onclick: () => go(-1)}, '›');
+  const label = Pad.el('div', {class:'daylabel', 'aria-live':'polite'});
+  const list = Pad.el('div', 'pad');
+  function go(step){ at += step; draw(); }
+  function draw(){
+    const day = shopDay = keys[at], rows = days.get(day);
+    headerCount('Checked off', rows.length);
+    older.disabled = at === keys.length - 1;
+    newer.disabled = at === 0;
+    const name = !day ? 'Date not recorded' : Pad.fmtDate(day, {weekday:'short', month:'short', day:'numeric', year:'numeric'});
+    label.replaceChildren(Pad.el('b', null, day === Pad.today() ? 'Today' : day === Pad.addDays(Pad.today(), -1) ? 'Yesterday' : name),
+      Pad.el('div', 'sub', (day && day >= Pad.addDays(Pad.today(), -1) ? name + ' · ' : '') + 'page ' + (at + 1) + ' of ' + keys.length));
+    list.replaceChildren(...rows.map(it => Pad.el('div', 'row', Pad.el('div', 'grow', it.content),
+      it.done_at && Pad.el('div', 'sub', new Date(it.done_at).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})))));
+  }
+  draw();
+  box.append(Pad.el('div', 'daypager', older, label, newer), list);
+}
+
 function listTab(which){
   const shop = which === 'shop';
   const title = shop ? 'Shopping' : which === 'mine' ? 'My to-do' : 'Shared to-do';
   return async function(box, ctx){
-    if (!shop && ctx.param === 'done') return donePage(box, which, title);
-    if (!shop) Pad.headerAction('Done list', DONE_ICON, () => Pad.open(which, 'done'));
+    if (ctx.param === 'done') return shop ? shopDonePage(box) : donePage(box, which, title);
+    if (shop) shopDay = null;
+    Pad.headerAction(shop ? 'Checked-off list' : 'Done list', DONE_ICON, () => Pad.open(which, 'done'));
     const data = await Pad.api('GET', '/api/lists/' + which);
     const items = data.items || [];
     headerCount(title, items.length);

@@ -131,7 +131,33 @@ try {
   }
   await page.evaluate(() => { location.hash = '#shop'; });
   await page.waitForFunction(() => document.getElementById('title').textContent === 'Shopping');
-  assert(await page.locator('#act button').count() === 0, 'shopping has no done icon');
+
+  // Checked-off shopping: today's page first, one page per day, newest to oldest.
+  const post = (p, body) => fetch(BASE + p, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then(r => r.json());
+  for (const [name, at] of [['old rice', '2026-03-01T17:00:00Z'], ['old salt', '2026-03-01T18:00:00Z'], ['older tea', '2026-02-10T17:00:00Z']]){
+    const id = (await post('/api/lists/shop', {names: [name]})).added[0].id;
+    await post('/api/lists/shop/' + id + '/close', {at});
+  }
+  await page.locator('#act button').click();
+  await page.locator('.daylabel').waitFor();
+  const rows = () => page.locator('.pad .row .grow').allTextContents();
+  assert((await page.locator('.daylabel').textContent()).startsWith('Today'), 'first page should be today');
+  assert((await rows()).sort().join() === 'eggs,milk', 'today should hold eggs and milk, got ' + await rows());
+  const older = page.getByRole('button', {name: 'Older day'}), newer = page.getByRole('button', {name: 'Newer day'});
+  assert(await newer.isDisabled(), 'no newer day than the first page');
+  await page.screenshot({path: path.join(ROOT, 'shots/lists_ui/shopdone.png')});
+  await older.click();
+  assert((await rows()).join() === 'old salt,old rice', 'second page is one day only, got ' + await rows());
+  assert(/Mar 1, 2026/.test(await page.locator('.daylabel').textContent()), 'page shows its date');
+  await page.evaluate(() => window.Pad.refresh());
+  await sleep(400);
+  assert((await rows()).join() === 'old salt,old rice', 'a refresh stays on the same day, got ' + await rows());
+  await older.click();
+  assert((await rows()).join() === 'older tea' && await older.isDisabled(), 'last page is the oldest day');
+  await newer.click();
+  assert((await rows()).length === 2, 'newer goes back');
+  await page.locator('#act button').click();
+  await page.waitForFunction(() => document.getElementById('title').textContent === 'Shopping');
 
   // More tab: offline queue, aisle editor, version.
   await page.evaluate(() => { location.hash = '#more'; });

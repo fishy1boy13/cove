@@ -31,7 +31,9 @@ class T(unittest.TestCase):
             self.tick(ALEX, "todo", self.add(ALEX, "todo", "b"), {"at": bad})
             got = datetime.fromisoformat(self.done(ALEX, "todo")[0]["done_at"].replace("Z", "+00:00"))
             self.assertLess(abs((datetime.now(timezone.utc) - got).total_seconds()), 10, bad)
-    def test_shop_has_none(self): self.assertEqual(self.call(ALEX, "GET", "/api/lists/shop/done")[0], 404)
+    def test_shop_done_is_shared_and_keeps_its_time_when_stocking(self):
+        self.tick(ALEX, "shop", self.add(ALEX, "shop", "milk"), {"stock": True, "at": "2025-03-01T10:00:00Z"})
+        self.assertEqual([(i["content"], i["done_at"]) for i in self.done(JORDAN, "shop")], [("milk", "2025-03-01T10:00:00Z")])
     def test_old_database_gains_the_column(self):
         p = os.path.join(tempfile.mkdtemp(), "old.db"); c = dbmod.connect(p)
         c.execute("CREATE TABLE tasks(id INTEGER PRIMARY KEY, list TEXT NOT NULL, content TEXT NOT NULL, due TEXT, done INTEGER DEFAULT 0, created TEXT)")

@@ -35,6 +35,9 @@ main{padding:18px max(5vw,16px) 24px}
 .row.done .tick{background:var(--green)}
 .row.done .txt{color:var(--soft);text-decoration:line-through}
 .group{background:var(--tint);color:var(--green);font:600 13px Figtree,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em;padding:6px 16px;border-bottom:1px solid var(--rule)}
+.daypager{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.daypager .btn{font-size:24px;line-height:1;min-width:48px}
+.daylabel{flex:1;text-align:center;line-height:1.35}
 form.add{display:flex;gap:8px;margin-bottom:14px}
 input,select,textarea{font:16px Figtree,system-ui,sans-serif;padding:11px 13px;border:1.5px solid var(--rule);border-radius:10px;background:var(--paper);color:var(--ink);width:100%}
 textarea{min-height:110px;resize:vertical}

@@ -103,10 +103,8 @@ def add(req):
 
 
 def get_done(req):
-    """Finished to-do items, newest first."""
+    """Finished items of any list, newest first."""
     which = _which(req)
-    if which == "shop":
-        raise ApiError(404, "the shopping list has no done list")
     return {"items": req.backend.list_done(_store(req, which))}
 
 

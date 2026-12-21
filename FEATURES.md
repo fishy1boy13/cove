@@ -13,6 +13,7 @@ paper-pad look, light/dark.
 - Scan mode for inventory: point the camera (or type/USB-scan a code) and each scan adds one, uses one, or marks opened; unknown codes open a quick-create form prefilled from Open Food Facts and remember the code; scanning something you just bought also ticks it off the shopping list. Works in a continuous loop for a whole grocery unpack
 - Shopping list with aisles (store sections), sort by aisle, add low-stock items, tick = bought = into pantry (KitchenOwl categories, Grocy shopping list)
 - To-do rows are numbered; tapping the number finishes the item and moves it to a done list (icon at the top of each to-do page) with the date and time
+- Checked-off shopping list (icon at the top of Shopping), one page per day with the time each item was ticked
 - Recipes: import from URL (schema.org JSON-LD), paste text, manual edit, images, tags and categories, rating, favorites, search, servings scaling, cook mode with big steps and timers, print view, export/import (Mealie)
 - Recipe to shopping: only what stock does not cover, summed across recipes, unit-aware (Mealie + Grocy recipe fulfillment)
 - Recipe "can I make this?" coverage badge and filter (Grocy recipe fulfillment)
