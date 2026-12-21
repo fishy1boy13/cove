@@ -61,13 +61,13 @@ CREATE TABLE IF NOT EXISTS memberships(user_id INTEGER NOT NULL REFERENCES users
 
 DEFAULT_LOCATIONS = [("Fridge", 0), ("Freezer", 1), ("Pantry", 0), ("Spice rack", 0)]
 DEFAULT_AISLES = [  # name, keywords (comma separated, matched against normalized item names). These are the product "types" and the store sections.
- ("Produce", "apple,banana,lettuce,spinach,tomato,onion,garlic,potato,carrot,pepper,cucumber,lemon,lime,avocado,mushroom,broccoli,celery,herb,basil,cilantro,parsley,ginger,berry,grape,orange,zucchini,squash,cabbage,kale,corn,fruit,vegetable"),
- ("Meat & seafood", "chicken,beef,pork,bacon,sausage,steak,ground,turkey,ham,fish,salmon,shrimp,tuna,lamb,meat,hotdog,hot dog"),
- ("Dairy & eggs", "milk,cheese,butter,yogurt,cream,egg,sour cream,cottage,margarine,creamer"),
+ ("Produce", "apple,banana,lettuce,romaine,arugula,spinach,tomato,onion,scallion,shallot,leek,garlic,potato,sweet potato,carrot,pepper,jalapeno,cucumber,lemon,lime,avocado,mushroom,broccoli,cauliflower,asparagus,brussels,green bean,brussel,radish,beet,eggplant,pumpkin,celery,herb,basil,cilantro,parsley,ginger,berry,strawberry,blueberry,grape,orange,peach,pear,melon,watermelon,pineapple,mango,zucchini,squash,cabbage,kale,corn,fruit,vegetable"),
+ ("Meat & seafood", "chicken,beef,pork,bacon,sausage,steak,ground,turkey,ham,fish,salmon,shrimp,tuna,lamb,meat,hotdog,hot dog,roast,chop,rib,brisket,wing,thigh,drumstick,loin,tenderloin,venison,pepperoni,salami,crab,cod,tilapia,scallop,deli"),
+ ("Dairy & eggs", "milk,cheese,cheddar,mozzarella,parmesan,swiss,provolone,gouda,brie,feta,ricotta,mascarpone,butter,yogurt,cream,half and half,egg,sour cream,cottage,margarine,creamer,kefir"),
  ("Bakery", "bread,bun,roll,bagel,tortilla,pita,cake,muffin,croissant,donut"),
  ("Frozen", "frozen,ice cream,pizza,popsicle,waffle"),
  ("Canned & jarred", "can,canned,beans,soup,broth,stock,tomato sauce,salsa,pickle,olive,jar,tuna,chili,coconut milk"),
- ("Pasta, rice & grains", "pasta,rice,noodle,spaghetti,macaroni,quinoa,couscous,oats,oatmeal,cereal,granola,grain,barley"),
+ ("Pasta, rice & grains", "pasta,rice,noodle,spaghetti,macaroni,penne,lasagna,fettuccine,ramen,quinoa,couscous,oats,oatmeal,cereal,granola,grain,barley,stuffing"),
  ("Baking & spices", "flour,sugar,baking,yeast,vanilla,cocoa,chocolate chip,spice,salt,pepper,cinnamon,paprika,cumin,oregano,seasoning,extract"),
  ("Oils & condiments", "oil,vinegar,sauce,ketchup,mustard,mayo,mayonnaise,dressing,soy,honey,syrup,jam,jelly,peanut butter,hot sauce,bbq"),
  ("Snacks", "chip,cracker,cookie,popcorn,pretzel,candy,bar,nut,trail mix,snack,jerky"),
@@ -76,6 +76,23 @@ DEFAULT_AISLES = [  # name, keywords (comma separated, matched against normalize
  ("Personal care", "shampoo,toothpaste,deodorant,lotion,razor,tissue,floss,sunscreen,vitamin"),
  ("Other", ""),
 ]
+
+AISLE_KW_VERSION = 2   # bump when DEFAULT_AISLES gains keywords that existing installs should pick up once
+
+def _grow_aisle_keywords(c):
+    """One-time: add newly shipped default keywords to the aisles an install already has. Never removes or reorders
+    anything, and runs once per version so keywords a person later deletes stay deleted."""
+    if c.execute("PRAGMA user_version").fetchone()[0] >= AISLE_KW_VERSION:
+        return
+    for name, kws in DEFAULT_AISLES:
+        cur = c.execute("SELECT id, keywords FROM aisles WHERE name=?", (name,)).fetchone()
+        if cur is None or not kws:
+            continue
+        have = [k.strip() for k in (cur["keywords"] or "").split(",") if k.strip()]
+        add = [k for k in kws.split(",") if k not in have]
+        if add:
+            c.execute("UPDATE aisles SET keywords=? WHERE id=?", (",".join(have + add), cur["id"]))
+    c.execute("PRAGMA user_version=%d" % AISLE_KW_VERSION)
 
 def connect(path):
     c = sqlite3.connect(str(path), timeout=10)
@@ -95,6 +112,7 @@ def init(path):
         c.executemany("INSERT INTO locations(name,is_freezer,sort) VALUES(?,?,?)", [(n, f, i) for i, (n, f) in enumerate(DEFAULT_LOCATIONS)])
     if not c.execute("SELECT 1 FROM aisles").fetchone():
         c.executemany("INSERT INTO aisles(name,sort,keywords) VALUES(?,?,?)", [(n, i, k) for i, (n, k) in enumerate(DEFAULT_AISLES)])
+    _grow_aisle_keywords(c)
     c.commit()
     return c
 

@@ -32,6 +32,25 @@ class T(unittest.TestCase):
         sorts = [i["aisle_sort"] for i in items]
         self.assertEqual(sorts, sorted(sorts))
 
+    def test_common_items_land_in_the_right_aisle(self):
+        names = {"Sharp Cheddar": "Dairy & eggs", "Heavy Cream": "Dairy & eggs", "Romaine Lettuce": "Produce",
+                 "Chicken Leg Quarters": "Meat & seafood", "Pork Chops": "Meat & seafood", "Venison": "Meat & seafood",
+                 "Penne": "Pasta, rice & grains", "Brussels sprouts": "Produce"}
+        self.call("POST", "/api/lists/shop", {"names": list(names)})
+        got = {i["content"]: i["aisle"] for i in self.shop()}
+        self.assertEqual(got, names)
+
+    def test_existing_installs_pick_up_new_default_keywords_once(self):
+        self.db.execute("UPDATE aisles SET keywords='milk' WHERE name='Dairy & eggs'")
+        self.db.execute("PRAGMA user_version=0")
+        from app import db as dbmod
+        dbmod._grow_aisle_keywords(self.db)
+        kw = self.db.execute("SELECT keywords FROM aisles WHERE name='Dairy & eggs'").fetchone()[0].split(",")
+        self.assertIn("cheddar", kw); self.assertEqual(kw[0], "milk")           # added after the person's own words
+        self.db.execute("UPDATE aisles SET keywords='milk' WHERE name='Dairy & eggs'")
+        dbmod._grow_aisle_keywords(self.db)                                      # same version: a deliberate removal sticks
+        self.assertEqual(self.db.execute("SELECT keywords FROM aisles WHERE name='Dairy & eggs'").fetchone()[0], "milk")
+
     def test_product_aisle_wins_over_keywords(self):
         drinks = self.db.execute("SELECT id FROM aisles WHERE name='Drinks'").fetchone()["id"]
         sc.create_product(self.db, "tomato paste", "can", aisle_id=drinks)
