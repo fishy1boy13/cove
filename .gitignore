@@ -1,0 +1,7 @@
+data/
+.env
+__pycache__/
+*.pyc
+shots/
+CLAUDE.local.md
+AGENTS.local.md

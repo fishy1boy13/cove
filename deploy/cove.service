@@ -1,0 +1,13 @@
+[Unit]
+Description=Cove (household shopping, menu, recipes, pantry)
+After=network.target
+
+[Service]
+WorkingDirectory=%h/projects/cove
+ExecStart=/usr/bin/python3 -I %h/projects/cove/app/server.py
+Restart=on-failure
+RestartSec=3
+# data and secrets stay in the project's gitignored data/ and .env
+
+[Install]
+WantedBy=default.target

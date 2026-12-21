@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+  <title>Weeknight Pasta | Example Kitchen</title>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {"@type": "WebSite", "name": "Example Kitchen", "url": "https://example.com/"},
+      {"@type": "WebPage", "name": "Weeknight Pasta"},
+      {
+        "@type": ["Recipe", "NewsArticle"],
+        "name": "Weeknight Pasta",
+        "recipeYield": 4,
+        "prepTime": "PT10M",
+        "cookTime": "PT20M",
+        "image": [
+          {"@type": "ImageObject", "url": "https://example.com/img/pasta.png"},
+          "https://example.com/img/pasta-alt.jpg"
+        ],
+        "recipeCategory": ["Dinner", "Italian"],
+        "keywords": ["pasta", "quick"],
+        "recipeIngredient": ["200 g spaghetti", "2 cloves garlic", "1 can tomatoes"],
+        "recipeInstructions": [
+          {
+            "@type": "HowToSection",
+            "name": "Pasta",
+            "itemListElement": [
+              {"@type": "HowToStep", "text": "Boil the pasta."},
+              {"@type": "HowToStep", "text": "Fry the garlic."}
+            ]
+          },
+          {"@type": "HowToStep", "text": "Combine and serve."}
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body><p>Nothing useful in the body.</p></body>
+</html>
