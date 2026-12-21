@@ -1,4 +1,5 @@
 """Lists routes: shop/todo tasks on the backend, aisle assignment, and the HTTP side of the shopping helper."""
+from datetime import datetime, timedelta, timezone
 from .server import ApiError
 from . import ingredients as ing, shopping, sheettodo, stockcore
 
@@ -101,14 +102,38 @@ def add(req):
     return {"added": added}
 
 
+def get_done(req):
+    """Finished to-do items, newest first."""
+    which = _which(req)
+    if which == "shop":
+        raise ApiError(404, "the shopping list has no done list")
+    return {"items": req.backend.list_done(_store(req, which))}
+
+
+def _done_at(req):
+    """When the item was ticked. The browser sends `at` so an offline tick keeps its real time;
+    anything missing, unreadable or in the future becomes None (= the server's clock)."""
+    body = req.json if isinstance(req.json, dict) else {}
+    try:
+        t = datetime.fromisoformat(body["at"].replace("Z", "+00:00")).astimezone(timezone.utc)
+        if t > datetime.now(timezone.utc) + timedelta(minutes=2):
+            return None
+    except (KeyError, AttributeError, ValueError, OverflowError):
+        return None
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def close(req):
     which = _which(req)
     tid = req.params["id"]
     if which == "mine" and sheettodo.applies(req.cfg, req.user):
         try:
+            item = next((i for i in sheettodo.list_open(req.cfg)[0] if i["id"] == tid), None)
             sheettodo.close(req.cfg, tid)
         except Exception as e:
             raise ApiError(502, "Couldn't tick that in your to-do sheet: %s" % e)
+        if item:  # the sheet only lists open items, so the done list is kept here
+            req.backend.record_done(_store(req, which), item["content"], _done_at(req))
         return {"ok": True}
     stocked = None
     if which == "shop" and (req.json or {}).get("stock"):
@@ -119,7 +144,7 @@ def close(req):
             from . import stock as _stock
             _stock.auto_enrich(req, r.get("product_id"))
             req.db.commit()  # release the write lock: the local backend closes the task on its own connection
-    req.backend.close_task(_store(req, which), tid)
+    req.backend.close_task(_store(req, which), tid, _done_at(req))
     return {"ok": True, "stocked": stocked} if stocked is not None else {"ok": True}
 
 
@@ -204,6 +229,7 @@ def shopping_add(req):
 
 ROUTES = [
     ("GET", r"/api/lists/(?P<which>[a-z]+)", get_list),
+    ("GET", r"/api/lists/(?P<which>[a-z]+)/done", get_done),
     ("POST", r"/api/lists/(?P<which>[a-z]+)", add),
     ("POST", r"/api/lists/(?P<which>[a-z]+)/(?P<id>[^/]+)/close", close),
     ("GET", r"/api/aisles", get_aisles),

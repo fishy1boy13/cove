@@ -1,6 +1,10 @@
-/* Shopping and To-do tabs: paper-pad rows with ticks, aisle groups for the shop list, offline-safe closes. */
+/* Shopping and To-do tabs: paper-pad rows with ticks, aisle groups for the shop list, offline-safe closes.
+   To-do rows are numbered, and ticked ones move to a done list at #mine/done and #todo/done. */
 (function(){
 const Pad = window.Pad;
+
+const DONE_ICON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5l1.5 1.5L7.5 5M3 12.5l1.5 1.5 3-3M3 18.5l1.5 1.5 3-3M11.5 6.5H21M11.5 12.5H21M11.5 18.5H21"/></svg>';
+const BACK_ICON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4M10 6l-6 6 6 6"/></svg>';
 
 function headerCount(title, n){
   Pad.setHeader(title, n, n === 1 ? 'item' : 'items');
@@ -15,7 +19,7 @@ function tickHandler(which, title, counter, stockBox){
     headerCount(title, counter.n);
     let res;
     try {
-      const body = which === 'shop' ? {stock: stockBox.checked} : undefined;
+      const body = which === 'shop' ? {stock: stockBox.checked} : {at: new Date().toISOString()};
       res = await Pad.api('POST', '/api/lists/' + which + '/' + encodeURIComponent(item.id) + '/close', body, {queue:true});
     } catch(e){
       row.classList.remove('done');
@@ -26,6 +30,7 @@ function tickHandler(which, title, counter, stockBox){
     }
     if (res && res.stocked) Pad.toast('Stocked ' + res.stocked.name);
     else if (res && res.queued) Pad.toast('Saved offline, will sync');
+    else if (which !== 'shop') Pad.toast('Moved to done');
     setTimeout(() => dropRow(row), 500);
   };
 }
@@ -34,13 +39,21 @@ function tickHandler(which, title, counter, stockBox){
 function dropRow(row){
   const prev = row.previousElementSibling;
   const next = row.nextElementSibling;
+  const list = row.parentElement;
   row.remove();
+  if (list) renumber(list);
   if (prev && prev.classList.contains('group') && (!next || next.classList.contains('group'))) prev.remove();
 }
 
+/* To-do circles show the row's place in the list; close the gap after a tick. */
+function renumber(list){
+  list.querySelectorAll('.tick.num').forEach((t, i) => { t.textContent = i + 1; });
+}
+
 function makeRow(item, opts){
-  const tick = Pad.el('button', {class:'tick', type:'button', 'aria-label':'Done: ' + item.content});
-  tick.innerHTML = Pad.check;  // trusted constant SVG from core.js, never user text
+  const tick = Pad.el('button', {class: opts.num ? 'tick num' : 'tick', type:'button', 'aria-label':'Done: ' + item.content});
+  if (opts.num) tick.textContent = opts.num;
+  else tick.innerHTML = Pad.check;  // trusted constant SVG from core.js, never user text
   const grow = Pad.el('div', 'grow', Pad.el('div', 'txt', item.content));
   if (opts.showDue && item.due){
     const days = Pad.daysUntil(item.due);
@@ -52,10 +65,26 @@ function makeRow(item, opts){
   return row;
 }
 
+/* Finished items, newest first, with the date and time each was ticked (shown in the phone's own time zone). */
+async function donePage(box, which, title){
+  Pad.setHeader(title + ': done', null, '');
+  Pad.headerAction('Back to ' + title, BACK_ICON, () => Pad.open(which));
+  const items = (await Pad.api('GET', '/api/lists/' + which + '/done')).items || [];
+  Pad.setHeader(title + ': done', items.length, 'finished');
+  if (!items.length){ box.append(Pad.el('div', 'empty', 'Nothing finished yet.')); return; }
+  box.append(Pad.el('div', 'pad', items.map(it => {
+    const when = it.done_at ? 'Finished ' + new Date(it.done_at).toLocaleString([], {weekday:'short', month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'})
+      : 'Finish time not recorded';
+    return Pad.el('div', 'row', Pad.el('div', 'grow', Pad.el('div', 'txt', it.content), Pad.el('div', 'sub', when)));
+  })));
+}
+
 function listTab(which){
   const shop = which === 'shop';
   const title = shop ? 'Shopping' : which === 'mine' ? 'My to-do' : 'Shared to-do';
-  return async function(box){
+  return async function(box, ctx){
+    if (!shop && ctx.param === 'done') return donePage(box, which, title);
+    if (!shop) Pad.headerAction('Done list', DONE_ICON, () => Pad.open(which, 'done'));
     const data = await Pad.api('GET', '/api/lists/' + which);
     const items = data.items || [];
     headerCount(title, items.length);
@@ -98,12 +127,12 @@ function listTab(which){
     } else {
       const list = Pad.el('div', 'pad');
       let aisle = null;
-      for (const it of items){
+      for (const [i, it] of items.entries()){
         if (shop && (it.aisle || 'Other') !== aisle){
           aisle = it.aisle || 'Other';
           list.append(Pad.el('div', 'group', aisle));
         }
-        list.append(makeRow(it, {showDue: !shop, onTick}));
+        list.append(makeRow(it, {showDue: !shop, num: shop ? 0 : i + 1, onTick}));
       }
       box.append(list);
     }

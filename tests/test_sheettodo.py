@@ -50,6 +50,8 @@ class T(unittest.TestCase):
         st, d = self.call(ALEX, "POST", "/api/lists/mine/%s/close" % ids["Buy a lamp"], {}); self.assertEqual(st, 200, d)
         st, d = self.call(ALEX, "GET", "/api/lists/mine")
         self.assertNotIn("Buy a lamp", [i["content"] for i in d["items"]])
+        st, d = self.call(ALEX, "GET", "/api/lists/mine/done")
+        self.assertEqual([i["content"] for i in d["items"]], ["Buy a lamp"]); self.assertTrue(d["items"][0]["done_at"])
         st, d = self.call(JORDAN, "POST", "/api/lists/mine", {"names": ["Her own thing"]})   # Jordan's add never reaches the script
         st, d = self.call(ALEX, "GET", "/api/lists/mine")
         self.assertNotIn("Her own thing", [i["content"] for i in d["items"]])

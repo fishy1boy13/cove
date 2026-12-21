@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS chores(
   last_done TEXT, next_due TEXT, notes TEXT DEFAULT '', created TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS chore_log(id INTEGER PRIMARY KEY, chore_id INTEGER, by TEXT DEFAULT '', ts TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS tasks(  -- local backend only
-  id INTEGER PRIMARY KEY, list TEXT NOT NULL, content TEXT NOT NULL, due TEXT, done INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP);
+  id INTEGER PRIMARY KEY, list TEXT NOT NULL, content TEXT NOT NULL, due TEXT, done INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP,
+  done_at TEXT);  -- UTC, 2026-12-21T19:05:00Z
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS pinboards(id INTEGER PRIMARY KEY, url TEXT NOT NULL, user TEXT NOT NULL, board TEXT NOT NULL, name TEXT DEFAULT '', last_sync TEXT DEFAULT '', last_new INTEGER DEFAULT 0, last_error TEXT DEFAULT '', total_imported INTEGER DEFAULT 0, UNIQUE(user, board));
 CREATE TABLE IF NOT EXISTS expenses(  -- money tracking; people are display names (user names when accounts exist)
@@ -108,6 +109,8 @@ def init(path):
     have = {r["name"] for r in c.execute("PRAGMA table_info(products)")}   # databases made before these columns existed
     for col, ddl in (("serving_size", "TEXT DEFAULT ''"), ("nutrition", "TEXT DEFAULT '{}'"), ("details_ok", "INTEGER DEFAULT 0"), ("enriched_at", "TEXT DEFAULT ''")):
         if col not in have: c.execute("ALTER TABLE products ADD COLUMN %s %s" % (col, ddl))
+    if "done_at" not in {r["name"] for r in c.execute("PRAGMA table_info(tasks)")}:
+        c.execute("ALTER TABLE tasks ADD COLUMN done_at TEXT")
     if not c.execute("SELECT 1 FROM locations").fetchone():
         c.executemany("INSERT INTO locations(name,is_freezer,sort) VALUES(?,?,?)", [(n, f, i) for i, (n, f) in enumerate(DEFAULT_LOCATIONS)])
     if not c.execute("SELECT 1 FROM aisles").fetchone():

@@ -37,7 +37,7 @@ server.stderr.on('data', d => { serverLog += d; });
 let browser;
 try {
   await waitForServer();
-  browser = await chromium.launch();
+  browser = await chromium.launch({executablePath: process.env.CHROMIUM || undefined});
   const page = await browser.newPage({viewport: {width: 390, height: 844}});
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -102,6 +102,36 @@ try {
   await page.locator('form.add input[type=text]').press('Enter');
   await page.locator('.row .sub.late').waitFor();
   assert(await page.locator('#n').textContent() === '1', 'to-do count should be 1');
+
+  // Numbered circles, tick -> renumber -> done list with date and time; same on the private list.
+  for (const [tab, title] of [['todo', 'Shared to-do'], ['mine', 'My to-do']]){
+    await page.evaluate(t => { location.hash = '#' + t; }, tab);
+    await page.waitForFunction(t => document.getElementById('title').textContent === t, title);
+    for (const name of ['alpha ' + tab, 'beta ' + tab]){
+      await page.locator('form.add input[type=text]').fill(name);
+      await page.locator('form.add input[type=text]').press('Enter');
+      await page.locator('.pad .row', {hasText: name}).waitFor();
+    }
+    const nums = await page.locator('.pad .tick').allTextContents();
+    assert(nums.join() === nums.map((_, i) => i + 1).join(), tab + ' circles should count up, got ' + nums);
+    if (tab === 'todo') await page.screenshot({path: path.join(ROOT, 'shots/lists_ui/todo.png')});
+    await page.locator('.pad .row', {hasText: 'alpha ' + tab}).locator('.tick').click();
+    await sleep(900);
+    const after = await page.locator('.pad .tick').allTextContents();
+    assert(after.length === nums.length - 1 && after.join() === after.map((_, i) => i + 1).join(), tab + ' should renumber, got ' + after);
+    await page.locator('#act button').click();
+    await page.waitForFunction(t => document.getElementById('title').textContent === t + ': done', title);
+    const row = page.locator('.pad .row', {hasText: 'alpha ' + tab});
+    await row.waitFor();
+    assert(await page.locator('.pad .row').count() === 1, tab + ' done list should only hold its own item');
+    assert(/Finished .*20\d\d.*\d:\d\d/.test(await row.textContent()), 'done row needs date and time, got ' + await row.textContent());
+    await page.screenshot({path: path.join(ROOT, 'shots/lists_ui/done.png')});
+    await page.locator('#act button').click();
+    await page.locator('.pad .row', {hasText: 'beta ' + tab}).waitFor();
+  }
+  await page.evaluate(() => { location.hash = '#shop'; });
+  await page.waitForFunction(() => document.getElementById('title').textContent === 'Shopping');
+  assert(await page.locator('#act button').count() === 0, 'shopping has no done icon');
 
   // More tab: offline queue, aisle editor, version.
   await page.evaluate(() => { location.hash = '#more'; });

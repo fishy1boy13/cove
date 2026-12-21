@@ -73,6 +73,8 @@ Pad.daysUntil = (iso) => { const [y,m,d] = iso.slice(0,10).split('-').map(Number
 Pad.debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms || 250); }; };
 Pad.fmtQty = (q) => q == null ? '' : (Math.abs(q - Math.round(q)) < 1e-9 ? String(Math.round(q)) : String(+q.toFixed(2)));
 Pad.setHeader = (title, n, label) => { document.getElementById('title').textContent = title; document.getElementById('n').textContent = n == null ? '' : n; document.getElementById('nl').textContent = label || ''; };
+/* One icon button in the green header, for the current view only (Pad.show clears it). svg must be a trusted constant. */
+Pad.headerAction = (label, svg, onclick) => { const b = el('button', {class:'headbtn', type:'button', 'aria-label':label, title:label, onclick}); b.innerHTML = svg; document.getElementById('act').replaceChildren(b); };
 Pad.check = '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 Pad.setting = (k, d) => { try { const v = localStorage.getItem('pad.' + k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } };
 Pad.setSetting = (k, v) => localStorage.setItem('pad.' + k, JSON.stringify(v));
@@ -91,7 +93,7 @@ Pad.show = async function(force){
   const nv = document.getElementById('nav'); if (nv) nv.classList.toggle('on-sec', !!nv.querySelector('button.sec[aria-selected=true]'));
   const view = document.getElementById('view');
   if (cleanup){ try { cleanup(); } catch(e){} cleanup = null; }
-  Pad.setHeader(t.title, null, ''); view.replaceChildren(el('div', 'empty', 'Loading…'));
+  Pad.setHeader(t.title, null, ''); document.getElementById('act').replaceChildren(); view.replaceChildren(el('div', 'empty', 'Loading…'));
   try { const box = el('div'); const c = await t.render(box, {param}); view.replaceChildren(box); if (typeof c === 'function') cleanup = c; }
   catch(e){ view.replaceChildren(el('p', 'msg', 'Something went wrong: ' + e.message), el('button', {class:'link', onclick: () => Pad.show()}, 'Try again')); }
 };

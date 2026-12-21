@@ -38,6 +38,8 @@ Recipe = {id,title,description,servings,prep_min,cook_min,total_min,source_url,i
 - GET /api/recipes/export -> {recipes:[...]} ; POST /api/recipes/bulk-import {recipes:[...]} -> {added,skipped}
 - Python helpers other modules use: `recipes.get(db, id) -> dict|None`, `recipes.cook(db, id, servings=None, ref="") -> dict`
 
+- To-do lists (`todo` shared, `mine` = the caller's own): close also takes `{at?: ISO time}` (when it was ticked; default now, future times ignored). GET /api/lists/{todo|mine}/done -> {items:[{id,content,due,done_at}]}, newest first, done_at in UTC.
+
 ## Shopping helper (app/shopping.py, Python only, used by recipes, planner, lists)
 `add_missing(db, backend, groups, only_missing=True, source="") -> {added:[{content,id,name}], covered:[name], skipped:[name], unknown:[name]}`
 groups = [(ingredient_list, factor), ...]. Sum the same ingredient across groups (same name via names_match and same unit family, add in base units), subtract stock
