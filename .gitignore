@@ -5,3 +5,4 @@ __pycache__/
 shots/
 CLAUDE.local.md
 AGENTS.local.md
+SAVEPOINT-*.md
