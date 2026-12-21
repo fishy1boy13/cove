@@ -34,6 +34,26 @@ class T(unittest.TestCase):
     def test_shop_done_is_shared_and_keeps_its_time_when_stocking(self):
         self.tick(ALEX, "shop", self.add(ALEX, "shop", "milk"), {"stock": True, "at": "2025-03-01T10:00:00Z"})
         self.assertEqual([(i["content"], i["done_at"]) for i in self.done(JORDAN, "shop")], [("milk", "2025-03-01T10:00:00Z")])
+    def reopen(self, who, which, tid): return self.call(who, "POST", "/api/lists/%s/%s/reopen" % (which, tid))
+    def qty(self, name): return sum(p["qty"] for p in self.call(ALEX, "GET", "/api/products")[1] if p["name"] == name)
+    def test_undo_todo_keeps_due_and_respects_privacy(self):
+        tid = self.call(ALEX, "POST", "/api/lists/mine", {"names": ["tax"], "due": "2027-01-05"})[1]["added"][0]["id"]
+        self.assertEqual(self.reopen(ALEX, "mine", tid)[0], 404)   # still open
+        self.tick(ALEX, "mine", tid)
+        self.assertEqual(self.reopen(JORDAN, "mine", tid)[0], 404)
+        self.assertEqual(self.reopen(ALEX, "mine", tid)[0], 200)
+        self.assertEqual(self.done(ALEX, "mine"), [])
+        self.assertEqual([(i["content"], i["due"]) for i in self.call(ALEX, "GET", "/api/lists/mine")[1]["items"]], [("tax", "2027-01-05")])
+        self.tick(ALEX, "mine", tid); self.assertTrue(self.done(ALEX, "mine")[0]["done_at"])
+    def test_undo_shop_takes_back_only_its_own_stock(self):
+        self.call(ALEX, "POST", "/api/stock/quick-add", {"text": "2 milk"})
+        tid = self.add(ALEX, "shop", "3 milk"); self.tick(ALEX, "shop", tid, {"stock": True}); self.assertEqual(self.qty("milk"), 5)
+        st, r = self.reopen(JORDAN, "shop", tid); self.assertEqual((st, r["unstocked"]["qty"]), (200, 3)); self.assertEqual(self.qty("milk"), 2)
+        self.tick(ALEX, "shop", tid, {"stock": True}); self.assertEqual(self.qty("milk"), 5)   # no double stocking
+    def test_undo_shop_without_stocking_leaves_the_pantry(self):
+        self.call(ALEX, "POST", "/api/stock/quick-add", {"text": "2 milk"})
+        tid = self.add(ALEX, "shop", "milk"); self.tick(ALEX, "shop", tid, {"stock": False})
+        self.assertIsNone(self.reopen(ALEX, "shop", tid)[1]["unstocked"]); self.assertEqual(self.qty("milk"), 2)
     def test_old_database_gains_the_column(self):
         p = os.path.join(tempfile.mkdtemp(), "old.db"); c = dbmod.connect(p)
         c.execute("CREATE TABLE tasks(id INTEGER PRIMARY KEY, list TEXT NOT NULL, content TEXT NOT NULL, due TEXT, done INTEGER DEFAULT 0, created TEXT)")

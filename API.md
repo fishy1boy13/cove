@@ -39,6 +39,7 @@ Recipe = {id,title,description,servings,prep_min,cook_min,total_min,source_url,i
 - Python helpers other modules use: `recipes.get(db, id) -> dict|None`, `recipes.cook(db, id, servings=None, ref="") -> dict`
 
 - All lists (`shop`, `todo` shared, `mine` = the caller's own to-do): close also takes `{at?: ISO time}` (when it was ticked; default now, future times ignored). GET /api/lists/{which}/done -> {items:[{id,content,due,done_at}]}, newest first, done_at in UTC.
+- POST /api/lists/{which}/{id}/reopen -> {ok, unstocked?:{product_id,name,qty,unit}}: undo a finish mark. For shop it also removes what is left of the pantry batch that tick added (stock.task_id). 404 when the item is not on the done list.
 
 ## Shopping helper (app/shopping.py, Python only, used by recipes, planner, lists)
 `add_missing(db, backend, groups, only_missing=True, source="") -> {added:[{content,id,name}], covered:[name], skipped:[name], unknown:[name]}`

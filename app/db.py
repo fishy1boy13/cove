@@ -13,7 +13,8 @@ CREATE INDEX IF NOT EXISTS products_item ON products(item);
 CREATE INDEX IF NOT EXISTS products_barcode ON products(barcode);
 CREATE TABLE IF NOT EXISTS stock(
   id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE, qty REAL NOT NULL,
-  best_before TEXT, location_id INTEGER REFERENCES locations(id), opened INTEGER DEFAULT 0, purchased TEXT, price REAL);
+  best_before TEXT, location_id INTEGER REFERENCES locations(id), opened INTEGER DEFAULT 0, purchased TEXT, price REAL,
+  task_id INTEGER);  -- the shopping item whose tick added this batch, so undoing the tick can take it back
 CREATE TABLE IF NOT EXISTS stock_log(
   id INTEGER PRIMARY KEY, product_id INTEGER, action TEXT NOT NULL, qty REAL, ts TEXT DEFAULT CURRENT_TIMESTAMP, note TEXT DEFAULT '', ref TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS recipes(
@@ -109,6 +110,8 @@ def init(path):
     have = {r["name"] for r in c.execute("PRAGMA table_info(products)")}   # databases made before these columns existed
     for col, ddl in (("serving_size", "TEXT DEFAULT ''"), ("nutrition", "TEXT DEFAULT '{}'"), ("details_ok", "INTEGER DEFAULT 0"), ("enriched_at", "TEXT DEFAULT ''")):
         if col not in have: c.execute("ALTER TABLE products ADD COLUMN %s %s" % (col, ddl))
+    if "task_id" not in {r["name"] for r in c.execute("PRAGMA table_info(stock)")}:
+        c.execute("ALTER TABLE stock ADD COLUMN task_id INTEGER")
     if "done_at" not in {r["name"] for r in c.execute("PRAGMA table_info(tasks)")}:
         c.execute("ALTER TABLE tasks ADD COLUMN done_at TEXT")
     if not c.execute("SELECT 1 FROM locations").fetchone():

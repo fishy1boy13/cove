@@ -52,6 +52,11 @@ class T(unittest.TestCase):
         self.assertNotIn("Buy a lamp", [i["content"] for i in d["items"]])
         st, d = self.call(ALEX, "GET", "/api/lists/mine/done")
         self.assertEqual([i["content"] for i in d["items"]], ["Buy a lamp"]); self.assertTrue(d["items"][0]["done_at"])
+        st, r = self.call(ALEX, "POST", "/api/lists/mine/%s/reopen" % d["items"][0]["id"]); self.assertEqual(st, 200, r)   # undo writes to the sheet
+        self.assertEqual(self.call(ALEX, "GET", "/api/lists/mine/done")[1]["items"], [])
+        st, d = self.call(ALEX, "GET", "/api/lists/mine")
+        back = [i["id"] for i in d["items"] if i["content"] == "Buy a lamp"]; self.assertEqual(len(back), 1)
+        self.call(ALEX, "POST", "/api/lists/mine/%s/close" % back[0], {})
         st, d = self.call(JORDAN, "POST", "/api/lists/mine", {"names": ["Her own thing"]})   # Jordan's add never reaches the script
         st, d = self.call(ALEX, "GET", "/api/lists/mine")
         self.assertNotIn("Her own thing", [i["content"] for i in d["items"]])

@@ -1,5 +1,5 @@
 """Task backend for the two lists: shop and todo. Stored in the household's own SQLite `tasks` table.
-Interface: list_tasks(which)->[{id,content,due}], add_task(which,content,due=None)->{id,content,due}, close_task(which,id,at=None), list_done(which)->[{id,content,due,done_at}], record_done(which,content,at=None), name.
+Interface: list_tasks(which)->[{id,content,due}], add_task(which,content,due=None)->{id,content,due}, close_task(which,id,at=None), list_done(which)->[{id,content,due,done_at}], record_done(which,content,at=None), reopen_task(which,id), forget_done(which,id), name.
 `which` is 'shop' | 'todo'. Ids are strings. done_at is UTC (2026-12-21T19:05:00Z)."""
 from datetime import datetime, timezone
 
@@ -36,6 +36,15 @@ class LocalBackend:
         """Log a finished item whose open copy lives elsewhere (the sheet-backed list)."""
         db = self.dbf()
         try: db.execute("INSERT INTO tasks(list,content,done,done_at) VALUES(?,?,1,?)", (which, content, at or utcnow())); db.commit()
+        finally: db.close()
+    def reopen_task(self, which, tid):
+        db = self.dbf()
+        try: db.execute("UPDATE tasks SET done=0, done_at=NULL WHERE id=? AND list=?", (int(tid), which)); db.commit()
+        finally: db.close()
+    def forget_done(self, which, tid):
+        """Drop a done entry whose open copy went back to where it lives (the sheet-backed list)."""
+        db = self.dbf()
+        try: db.execute("DELETE FROM tasks WHERE id=? AND list=? AND done=1", (int(tid), which)); db.commit()
         finally: db.close()
 
 def make(cfg, dbfactory):

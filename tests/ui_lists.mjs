@@ -125,6 +125,14 @@ try {
     await row.waitFor();
     assert(await page.locator('.pad .row').count() === 1, tab + ' done list should only hold its own item');
     assert(/Finished .*20\d\d.*\d:\d\d/.test(await row.textContent()), 'done row needs date and time, got ' + await row.textContent());
+    await row.getByRole('button', {name: 'Undo: alpha ' + tab}).click();
+    await page.getByText('Nothing finished yet.').waitFor();
+    assert(await page.locator('#n').textContent() === '0', 'undo should update the done count');
+    await page.locator('#act button').click();
+    await page.locator('.pad .row', {hasText: 'alpha ' + tab}).locator('.tick').click();
+    await sleep(900);
+    await page.locator('#act button').click();
+    await row.waitFor();
     await page.screenshot({path: path.join(ROOT, 'shots/lists_ui/done.png')});
     await page.locator('#act button').click();
     await page.locator('.pad .row', {hasText: 'beta ' + tab}).waitFor();
@@ -154,10 +162,20 @@ try {
   assert((await rows()).join() === 'old salt,old rice', 'a refresh stays on the same day, got ' + await rows());
   await older.click();
   assert((await rows()).join() === 'older tea' && await older.isDisabled(), 'last page is the oldest day');
+  // Undo empties the oldest day: its page goes away and the next day shows.
+  await page.getByRole('button', {name: 'Undo: older tea'}).click();
+  await page.locator('.pad .row', {hasText: 'old salt'}).waitFor();
+  assert((await rows()).length === 2 && await older.isDisabled(), 'the emptied day should be gone');
   await newer.click();
-  assert((await rows()).length === 2, 'newer goes back');
+  await page.getByRole('button', {name: 'Undo: milk'}).click();
+  await page.getByText('Back on the list, out of the pantry').waitFor();
+  assert((await rows()).join() === 'eggs', 'only milk goes back, got ' + await rows());
+  const stocked = await (await fetch(BASE + '/api/products')).json();
+  assert(!stocked.some(p => /milk/i.test(p.name) && p.qty > 0), 'undo should take the milk out of the pantry');
   await page.locator('#act button').click();
   await page.waitForFunction(() => document.getElementById('title').textContent === 'Shopping');
+  await page.locator('.pad .row', {hasText: 'milk'}).waitFor();
+  await page.locator('.pad .row', {hasText: 'older tea'}).waitFor();
 
   // More tab: offline queue, aisle editor, version.
   await page.evaluate(() => { location.hash = '#more'; });

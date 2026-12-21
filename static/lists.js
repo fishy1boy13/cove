@@ -66,18 +66,41 @@ function makeRow(item, opts){
   return row;
 }
 
+/* Undo on a done row: the item goes back on its list. onGone runs once the server has done it. */
+function undoButton(which, item, onGone){
+  const b = Pad.el('button', {class:'btn ghost', type:'button', 'aria-label':'Undo: ' + item.content, onclick: async () => {
+    b.disabled = true;
+    try {
+      const r = await Pad.api('POST', '/api/lists/' + which + '/' + encodeURIComponent(item.id) + '/reopen');
+      Pad.toast(r.unstocked ? 'Back on the list, out of the pantry' : 'Back on the list');
+      onGone();
+    } catch(e){ b.disabled = false; Pad.toast(e.message, true); }
+  }}, 'Undo');
+  return b;
+}
+
 /* Finished items, newest first, with the date and time each was ticked (shown in the phone's own time zone). */
 async function donePage(box, which, title){
   Pad.setHeader(title + ': done', null, '');
   Pad.headerAction('Back to ' + title, BACK_ICON, () => Pad.open(which));
   const items = (await Pad.api('GET', '/api/lists/' + which + '/done')).items || [];
   Pad.setHeader(title + ': done', items.length, 'finished');
-  if (!items.length){ box.append(Pad.el('div', 'empty', 'Nothing finished yet.')); return; }
-  box.append(Pad.el('div', 'pad', items.map(it => {
+  const none = () => Pad.el('div', 'empty', 'Nothing finished yet.');
+  if (!items.length){ box.append(none()); return; }
+  let left = items.length;
+  const list = Pad.el('div', 'pad', items.map(it => {
     const when = it.done_at ? 'Finished ' + new Date(it.done_at).toLocaleString([], {weekday:'short', month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'})
       : 'Finish time not recorded';
-    return Pad.el('div', 'row', Pad.el('div', 'grow', Pad.el('div', 'txt', it.content), Pad.el('div', 'sub', when)));
-  })));
+    const row = Pad.el('div', 'row', Pad.el('div', 'grow', Pad.el('div', 'txt', it.content), Pad.el('div', 'sub', when)),
+      undoButton(which, it, () => {
+        row.remove();
+        if (!box.isConnected) return;  // already on another page
+        Pad.setHeader(title + ': done', --left, 'finished');
+        if (!left) list.replaceWith(none());
+      }));
+    return row;
+  }));
+  box.append(list);
 }
 
 /* Checked-off shopping, one page per day that has items (newest day first, the phone's own time zone).
@@ -87,20 +110,31 @@ async function shopDonePage(box){
   Pad.setHeader('Checked off', null, '');
   Pad.headerAction('Back to Shopping', BACK_ICON, () => Pad.open('shop'));
   const items = (await Pad.api('GET', '/api/lists/shop/done')).items || [];
-  if (!items.length){ Pad.setHeader('Checked off', 0, 'items'); box.append(Pad.el('div', 'empty', 'Nothing checked off yet.')); return; }
+  const showNone = () => { Pad.setHeader('Checked off', 0, 'items'); box.replaceChildren(Pad.el('div', 'empty', 'Nothing checked off yet.')); };
+  if (!items.length){ showNone(); return; }
   const days = new Map();
   for (const it of items){
     const day = it.done_at ? Pad.today(new Date(it.done_at)) : '';
     if (!days.has(day)) days.set(day, []);
     days.get(day).push(it);
   }
-  const keys = [...days.keys()];
+  let keys = [...days.keys()];
   let at = Math.max(0, keys.indexOf(shopDay));
   const older = Pad.el('button', {class:'btn ghost', type:'button', 'aria-label':'Older day', onclick: () => go(1)}, '‹');
   const newer = Pad.el('button', {class:'btn ghost', type:'button', 'aria-label':'Newer day', onclick: () => go(-1)}, '›');
   const label = Pad.el('div', {class:'daylabel', 'aria-live':'polite'});
   const list = Pad.el('div', 'pad');
   function go(step){ at += step; draw(); }
+  function gone(day, it){
+    const rest = days.get(day).filter(x => x !== it);
+    if (rest.length) days.set(day, rest); else days.delete(day);
+    if (!box.isConnected) return;  // already on another page
+    const viewing = keys[at];
+    keys = [...days.keys()];
+    if (!keys.length){ showNone(); return; }
+    at = days.has(viewing) ? keys.indexOf(viewing) : Math.min(at, keys.length - 1);  // an emptied day gives way to the next older one
+    draw();
+  }
   function draw(){
     const day = shopDay = keys[at], rows = days.get(day);
     headerCount('Checked off', rows.length);
@@ -110,7 +144,8 @@ async function shopDonePage(box){
     label.replaceChildren(Pad.el('b', null, day === Pad.today() ? 'Today' : day === Pad.addDays(Pad.today(), -1) ? 'Yesterday' : name),
       Pad.el('div', 'sub', (day && day >= Pad.addDays(Pad.today(), -1) ? name + ' · ' : '') + 'page ' + (at + 1) + ' of ' + keys.length));
     list.replaceChildren(...rows.map(it => Pad.el('div', 'row', Pad.el('div', 'grow', it.content),
-      it.done_at && Pad.el('div', 'sub', new Date(it.done_at).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})))));
+      it.done_at && Pad.el('div', 'sub', new Date(it.done_at).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})),
+      undoButton('shop', it, () => gone(day, it)))));
   }
   draw();
   box.append(Pad.el('div', 'daypager', older, label, newer), list);

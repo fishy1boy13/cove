@@ -91,7 +91,7 @@ def consume(db, pid, qty, spoiled=False, note="", ref=""):
     if taken > 0: log(db, pid, "spoil" if spoiled else "consume", taken, note, ref)
     return taken
 
-def quick_add(db, text, best_before=None, location_id=None):
+def quick_add(db, text, best_before=None, location_id=None, task_id=None):
     """'2 cup flour' / 'milk' -> find or create product, add stock. Returns {product_id, name, qty, unit, created}."""
     p = ing.parse_ingredient(text); qty = p["qty"] if p["qty"] is not None else 1.0
     prod = find_product(db, p["name"]); created = False
@@ -99,8 +99,20 @@ def quick_add(db, text, best_before=None, location_id=None):
         pid = create_product(db, p["name"], p["unit"]); created = True; prod = get_product(db, pid)
     q = convert(qty, p["unit"], prod["unit"])
     if q is None: q = qty  # unit family mismatch: store the number as given
-    purchase(db, prod["id"], q, best_before=best_before, location_id=location_id)
+    entry = purchase(db, prod["id"], q, best_before=best_before, location_id=location_id)
+    if task_id is not None: db.execute("UPDATE stock SET task_id=? WHERE id=?", (task_id, entry))
     return {"product_id": prod["id"], "name": prod["name"], "qty": q, "unit": prod["unit"], "created": created}
+
+def undo_task_stock(db, task_id):
+    """Take back what ticking a shopping item put in the pantry. Only what is left of that batch goes;
+    anything already used stays used. -> {product_id, name, qty, unit} or None"""
+    out = None
+    for e in db.execute("SELECT * FROM stock WHERE task_id=?", (task_id,)).fetchall():
+        p = get_product(db, e["product_id"])
+        db.execute("DELETE FROM stock WHERE id=?", (e["id"],))
+        log(db, p["id"], "consume", e["qty"], "shopping tick undone")
+        out = {"product_id": p["id"], "name": p["name"], "qty": e["qty"], "unit": p["unit"]}
+    return out
 
 def check_ingredient(db, i, factor=1.0):
     """Compare one parsed ingredient dict {qty,unit,name} with stock, adding up every brand/size of the same item.

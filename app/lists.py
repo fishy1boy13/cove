@@ -137,13 +137,35 @@ def close(req):
     if which == "shop" and (req.json or {}).get("stock"):
         task = next((t for t in req.backend.list_tasks("shop") if str(t["id"]) == tid), None)
         if task and (task["content"] or "").strip():
-            r = stockcore.quick_add(req.db, task["content"])
+            r = stockcore.quick_add(req.db, task["content"], task_id=int(tid))
             stocked = {k: r[k] for k in ("product_id", "name", "qty", "unit")}
             from . import stock as _stock
             _stock.auto_enrich(req, r.get("product_id"))
             req.db.commit()  # release the write lock: the local backend closes the task on its own connection
     req.backend.close_task(_store(req, which), tid, _done_at(req))
     return {"ok": True, "stocked": stocked} if stocked is not None else {"ok": True}
+
+
+def reopen(req):
+    """Undo a finish mark: the item goes back on its list, and what the tick put in the pantry comes out again."""
+    which = _which(req)
+    store, tid = _store(req, which), req.params["id"]
+    item = next((t for t in req.backend.list_done(store) if t["id"] == tid), None)
+    if item is None:
+        raise ApiError(404, "that item isn't on the done list any more")
+    if which == "mine" and sheettodo.applies(req.cfg, req.user):
+        try:
+            sheettodo.add(req.cfg, item["content"])
+        except Exception as e:
+            raise ApiError(502, "Couldn't reach your to-do sheet: %s" % e)
+        req.backend.forget_done(store, tid)
+        return {"ok": True}
+    unstocked = None
+    if which == "shop":
+        unstocked = stockcore.undo_task_stock(req.db, int(tid))
+        req.db.commit()  # release the write lock: the local backend writes on its own connection
+    req.backend.reopen_task(store, tid)
+    return {"ok": True, "unstocked": unstocked}
 
 
 def get_aisles(req):
@@ -230,6 +252,7 @@ ROUTES = [
     ("GET", r"/api/lists/(?P<which>[a-z]+)/done", get_done),
     ("POST", r"/api/lists/(?P<which>[a-z]+)", add),
     ("POST", r"/api/lists/(?P<which>[a-z]+)/(?P<id>[^/]+)/close", close),
+    ("POST", r"/api/lists/(?P<which>[a-z]+)/(?P<id>[^/]+)/reopen", reopen),
     ("GET", r"/api/aisles", get_aisles),
     ("PUT", r"/api/aisles", put_aisles),
     ("POST", r"/api/shopping/low", shopping_low),
