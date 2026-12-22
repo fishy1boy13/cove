@@ -8,7 +8,7 @@ Anyone working on Cove, human or assistant, on behalf of the project owners has 
 ## Run, test, restart
 - Run: `python3 -I app/server.py` (port 8452, binds 127.0.0.1). Throwaway instance: `PORT=8470 DATA_DIR=$(mktemp -d) NO_AUTO_ENRICH=1 python3 -I app/server.py`.
 - Backend tests: `python3 -I tests/test_<name>.py`; end to end: `python3 -I tests/smoke.py`.
-- UI tests: `NODE_PATH=<dir with playwright> node tests/ui_<name>.mjs` (throwaway servers on ports 8461-8466).
+- UI tests: `NODE_PATH=<dir with playwright> node tests/ui_<name>.mjs` (throwaway servers on ports 8461-8468; `ui_scan` also needs zint and ffmpeg).
 - Live service (systemd user unit, see deploy/): Python changes need `systemctl --user restart cove`; static files are served from disk and need no restart.
 
 ## Layout

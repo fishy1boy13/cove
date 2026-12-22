@@ -83,6 +83,13 @@ class StockTest(unittest.TestCase):
         self.assertAlmostEqual(log[0]["qty"], -4)
 
     # ---------------------------------------------------------------- barcode
+    def test_upc_and_ean_spelling_match(self):
+        p = self.product(name="cereal", barcode="016000275263")
+        q = self.product(name="soda", barcode="0049000006346")
+        for code, want in (("0016000275263", p), ("049000006346", q)):
+            got = self.api("POST", "/api/stock/scan", {"code": code, "mode": "lookup"})
+            self.assertEqual((got["result"], got["product"]["id"]), ("done", want["id"]))
+
     def test_by_barcode(self):
         p = self.product(name="chips", barcode="012345678905")
         got = self.api("GET", "/api/products/by-barcode/012345678905")

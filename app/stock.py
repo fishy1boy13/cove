@@ -451,10 +451,10 @@ def _find_by_barcode(db, code):
     if not code: return None
     r = db.execute("SELECT * FROM products WHERE barcode=?", (code,)).fetchone()
     if r: return r
-    d = _digits(code)
+    d = _digits(code).lstrip("0")   # UPC-A is EAN-13 with a leading 0, and readers differ on which they report
     if not d: return None
     for r in db.execute("SELECT * FROM products WHERE barcode IS NOT NULL AND barcode<>''"):
-        if _digits(r["barcode"]) == d: return r
+        if _digits(r["barcode"]).lstrip("0") == d: return r
     return None
 
 def off_lookup(code):

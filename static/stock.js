@@ -687,6 +687,33 @@ async function findPhoto(p, box){
 /* ---------------------------------------------------------------------- scan */
 const SCAN_MODES = [['in', 'Stock in'], ['out', 'Use up'], ['open', 'Mark opened'], ['lookup', 'Look up']];
 
+const SCAN_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code'];
+
+async function nativeDetector(){
+  if (!('BarcodeDetector' in window)) return null;
+  try {
+    const supported = await window.BarcodeDetector.getSupportedFormats();
+    const formats = SCAN_FORMATS.filter(f => supported.includes(f));
+    return formats.includes('ean_13') ? new window.BarcodeDetector({formats}) : null;
+  } catch(e){ return null; }
+}
+
+/* Same API on ZXing (WebAssembly, served from here), loaded only when the browser has no working detector. */
+let bundledLib = null;
+function bundledDetector(){
+  bundledLib = bundledLib || new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = '/vendor/barcode/barcode-detector.js';
+    s.onload = () => {
+      window.BarcodeDetectionAPI.prepareZXingModule({overrides: {locateFile: f => '/vendor/barcode/' + f}});
+      resolve(window.BarcodeDetectionAPI);
+    };
+    s.onerror = () => { s.remove(); bundledLib = null; reject(new Error('could not load the barcode reader')); };
+    document.head.append(s);
+  });
+  return bundledLib.then(lib => new lib.BarcodeDetector({formats: SCAN_FORMATS}));
+}
+
 async function scanView(box){
   let aisles = [];
   try { aisles = await Pad.api('GET', '/api/aisles'); } catch(e){}
@@ -851,20 +878,19 @@ async function scanView(box){
       status.textContent = 'No camera here. Use the code field below.';
       return;
     }
-    if (!('BarcodeDetector' in window)){
-      status.textContent = 'This browser cannot read barcodes from video. Use the code field below.';
-      return;
-    }
+    let bundled = false;
     try {
-      const supported = await window.BarcodeDetector.getSupportedFormats();
-      const wanted = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code'].filter(f => supported.includes(f));
-      detector = new window.BarcodeDetector(wanted.length ? {formats: wanted} : undefined);
+      detector = await nativeDetector();
+      if (!detector){ detector = await bundledDetector(); bundled = true; }
     } catch(e){
-      status.textContent = 'Barcode detector failed: ' + e.message + '. Use the code field below.';
+      status.textContent = 'Barcode reader failed: ' + e.message + '. Use the code field below.';
       return;
     }
+    if (stopped) return;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false});
+      stream = await navigator.mediaDevices.getUserMedia({audio: false,
+        video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}});   // the 640x480 default blurs thin bars
+      if (stopped){ stream.getTracks().forEach(t => t.stop()); return; }
       video.srcObject = stream;
       video.hidden = false;
       await video.play().catch(() => {});
@@ -873,12 +899,26 @@ async function scanView(box){
       return;
     }
     status.textContent = 'Point the camera at a barcode';
+    let fails = 0;
     const loop = async () => {
       if (stopped) return;
       try {
         const codes = await detector.detect(video);
+        if (stopped) return;
+        fails = 0;
         if (codes.length) handleCode(codes[0].rawValue);
-      } catch(e){}
+      } catch(e){
+        if (++fails >= 3){   // one bad frame is normal, three in a row is a broken detector
+          try {
+            if (bundled) throw e;
+            detector = await bundledDetector(); bundled = true; fails = 0;
+          } catch(err){
+            status.textContent = 'Barcode reader failed: ' + err.message + '. Use the code field below.';
+            return;
+          }
+        }
+      }
+      if (stopped) return;
       timer = setTimeout(loop, 300);
     };
     loop();
