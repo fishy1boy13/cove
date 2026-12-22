@@ -79,6 +79,18 @@ try {
     () => withScanner(ean, () => { window.BarcodeDetector = class {
       static async getSupportedFormats(){ return ['ean_13', 'upc_a']; }
       async detect(){ throw new Error('service unavailable'); } }; }, p => qtyBecomes(p, 'Test spread', 3)));
+  await test('BarcodeDetector that never finds anything',
+    () => withScanner(ean, () => { window.BarcodeDetector = class {
+      static async getSupportedFormats(){ return ['ean_13', 'upc_a']; }
+      async detect(){ return []; } }; }, p => qtyBecomes(p, 'Test spread', 4)));
+  await test('BarcodeDetector that never answers',
+    () => withScanner(ean, () => { window.BarcodeDetector = class {
+      static async getSupportedFormats(){ return ['ean_13', 'upc_a']; }
+      detect(){ return new Promise(() => {}); } }; }, p => qtyBecomes(p, 'Test spread', 5)));
+  await test('camera video is really muted, so autoplay is allowed without a tap',
+    () => withScanner(ean, null, async p => {
+      await p.waitForSelector('video', {state: 'attached'});
+      assert(await p.evaluate(() => document.querySelector('video').muted), 'video.muted is false'); }));
   await test('camera is asked for a sharp picture',
     () => withScanner(ean, () => { delete window.BarcodeDetector; }, async p => {
       await p.waitForFunction(() => { const v = document.querySelector('video'); return v && v.videoWidth > 0; }, null, {timeout: 8000});

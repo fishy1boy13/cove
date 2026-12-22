@@ -689,16 +689,18 @@ const SCAN_MODES = [['in', 'Stock in'], ['out', 'Use up'], ['open', 'Mark opened
 
 const SCAN_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code'];
 
+const within = (ms, promise) => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ms))]);
+
 async function nativeDetector(){
   if (!('BarcodeDetector' in window)) return null;
   try {
-    const supported = await window.BarcodeDetector.getSupportedFormats();
+    const supported = await within(1500, window.BarcodeDetector.getSupportedFormats());
     const formats = SCAN_FORMATS.filter(f => supported.includes(f));
     return formats.includes('ean_13') ? new window.BarcodeDetector({formats}) : null;
   } catch(e){ return null; }
 }
 
-/* Same API on ZXing (WebAssembly, served from here), loaded only when the browser has no working detector. */
+/* Same API on ZXing (WebAssembly, served from here). Always used too: a browser's own detector can be present and find nothing. */
 let bundledLib = null;
 function bundledDetector(){
   bundledLib = bundledLib || new Promise((resolve, reject) => {
@@ -718,12 +720,13 @@ async function scanView(box){
   let aisles = [];
   try { aisles = await Pad.api('GET', '/api/aisles'); } catch(e){}
 
-  let mode = 'in', stream = null, timer = null, stopped = false, detector = null, audioCtx = null;
+  let mode = 'in', stream = null, timer = null, stopped = false, audioCtx = null;
   const last = {};
 
   const status = Pad.el('div', 'sub', 'Starting camera…');
   const video = Pad.el('video', {playsinline: true, muted: true, autoplay: true, hidden: true,
     style: 'width:100%;max-height:42vh;background:#000;border-radius:12px;object-fit:cover;display:block'});
+  video.muted = true;   // the attribute alone does not mute a scripted video, and Chrome blocks unmuted autoplay when nothing was tapped yet
   const logBox = Pad.el('div', {style: 'margin-top:12px'});
 
   const qtyB = Pad.el('b', {style: 'min-width:2em;text-align:center'}, '1');
@@ -878,14 +881,11 @@ async function scanView(box){
       status.textContent = 'No camera here. Use the code field below.';
       return;
     }
-    let bundled = false;
-    try {
-      detector = await nativeDetector();
-      if (!detector){ detector = await bundledDetector(); bundled = true; }
-    } catch(e){
-      status.textContent = 'Barcode reader failed: ' + e.message + '. Use the code field below.';
-      return;
-    }
+    const readers = [];
+    let problem = '';
+    const ownReady = bundledDetector().then(d => { readers.push({name: 'Cove', det: d, fails: 0}); }, e => { problem = e.message; });
+    const native = await nativeDetector();
+    if (native) readers.unshift({name: 'browser', det: native, fails: 0});
     if (stopped) return;
     try {
       stream = await navigator.mediaDevices.getUserMedia({audio: false,
@@ -893,32 +893,40 @@ async function scanView(box){
       if (stopped){ stream.getTracks().forEach(t => t.stop()); return; }
       video.srcObject = stream;
       video.hidden = false;
-      await video.play().catch(() => {});
+      await video.play();
     } catch(e){
       status.textContent = 'Camera: ' + e.message + '. Use the code field below.';
       return;
     }
     status.textContent = 'Point the camera at a barcode';
-    let fails = 0;
+    const began = Date.now();
+    let found = false;
     const loop = async () => {
-      if (stopped) return;
-      try {
-        const codes = await detector.detect(video);
+      if (!readers.length) await ownReady;
+      for (const r of readers.slice()){
         if (stopped) return;
-        fails = 0;
-        if (codes.length) handleCode(codes[0].rawValue);
-      } catch(e){
-        if (++fails >= 3){   // one bad frame is normal, three in a row is a broken detector
-          try {
-            if (bundled) throw e;
-            detector = await bundledDetector(); bundled = true; fails = 0;
-          } catch(err){
-            status.textContent = 'Barcode reader failed: ' + err.message + '. Use the code field below.';
-            return;
+        try {
+          const codes = await within(4000, r.det.detect(video));
+          if (stopped) return;
+          r.fails = 0;
+          if (codes.length){
+            if (!found){ found = true; status.textContent = 'Point the camera at a barcode'; }
+            handleCode(codes[0].rawValue);
+            break;
           }
+        } catch(e){
+          problem = e.message;
+          if (e.message === 'no answer' || ++r.fails >= 3) readers.splice(readers.indexOf(r), 1);   // one bad frame is normal
         }
       }
       if (stopped) return;
+      if (!readers.length){
+        status.textContent = 'Barcode reader failed: ' + problem + '. Use the code field below.';
+        return;
+      }
+      if (!found && Date.now() - began > 8000)
+        status.textContent = 'Nothing read yet. Try more light, and hold the phone about 20 cm (8 in) away. Camera '
+          + video.videoWidth + '×' + video.videoHeight + ', reader: ' + readers.map(r => r.name).join(' + ') + (problem ? ' (' + problem + ')' : '');
       timer = setTimeout(loop, 300);
     };
     loop();
