@@ -241,6 +241,9 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(by["flour"]["raw"], "2 cups flour")
         status, res = self.call("GET", "/api/recipes/%d/check?servings=4" % rec["id"])
         self.assertEqual(res["factor"], 2.0)
+        none = self.make({"title": "No servings", "servings": 0, "ingredients": ["2 cups flour"]})
+        status, res = self.call("GET", "/api/recipes/%d/check?servings=8" % none["id"])
+        self.assertEqual(res["factor"], 2.0)   # counts as 4 servings, the same default the page uses
         self.assertEqual(res["have"], 0)
         self.assertEqual({i["name"]: i["status"] for i in res["ingredients"]}["flour"], "partial")
 

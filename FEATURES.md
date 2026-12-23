@@ -15,7 +15,7 @@ paper-pad look, light/dark.
 - To-do rows are numbered; tapping the number finishes the item and moves it to a done list (icon at the top of each to-do page) with the date and time
 - Checked-off shopping list (icon at the top of Shopping), one page per day with the time each item was ticked
 - Undo on every done row (to-do and shopping): the item returns to its list, and a shopping undo also takes back what the tick added to the pantry
-- Recipes: import from URL (schema.org JSON-LD), paste text, manual edit, images, tags and categories, rating, favorites, search, servings scaling, cook mode with big steps and timers, print view, export/import (Mealie)
+- Recipes: import from URL (schema.org JSON-LD), paste text, manual edit, images, tags and categories, rating, favorites, search, amount dropdown (0.5x to 8x) that scales ingredients, shopping, cooking and menu, cook mode with big steps and timers, print view, export/import (Mealie)
 - Recipe to shopping: only what stock does not cover, summed across recipes, unit-aware (Mealie + Grocy recipe fulfillment)
 - Recipe "can I make this?" coverage badge and filter (Grocy recipe fulfillment)
 - Cook = consume ingredients from stock (Grocy)

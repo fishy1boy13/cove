@@ -148,7 +148,7 @@ def shop(req):
     for m in req.db.execute("SELECT * FROM meal_plan WHERE date>=? AND date<? AND recipe_id IS NOT NULL ORDER BY date,id", (start, end)).fetchall():
         r = _recipe_row(req.db, m["recipe_id"])
         if not r: continue
-        factor = (m["servings"] / r["servings"]) if m["servings"] and r["servings"] else 1
+        factor = (m["servings"] / (r["servings"] or 4)) if m["servings"] else 1
         ings = _ingredient_list(r["ingredients"])
         if ings: groups.append((ings, factor))
     from . import shopping  # other lane; imported here so a missing module never breaks the plan routes

@@ -158,7 +158,7 @@ def _factor(recipe, servings):
     if servings in (None, ""): return 1.0, (recipe["servings"] or 4)
     s = _num(servings)
     if s is None or s <= 0: raise ApiError(400, "bad servings")
-    return s / (recipe["servings"] or s), s
+    return s / (recipe["servings"] or 4), s
 
 def cook(db, rid, servings=None, ref=""):
     """Consume a recipe's ingredients from stock. -> {used:[names], short:[names], unknown:[names]}"""

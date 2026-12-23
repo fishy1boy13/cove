@@ -89,10 +89,25 @@ try {
   assert(await page.locator('[data-testid="ing-row"] .rc-have').count() === 2, 'two ingredients in stock');
   assert(await page.locator('[data-testid="ing-row"] .rc-need').count() === 1, 'one ingredient missing');
 
-  /* Servings stepper rescales the quantities live. */
-  await page.getByRole('button', {name: 'More servings'}).click();
-  assert((await page.locator('[data-testid="servings"]').textContent()) === '5', 'servings should be 5');
-  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="ing-row"]')].some(r => r.textContent.includes('2.5 banana')));
+  /* The amount dropdown (0.5x to 8x) rescales quantities live; the old servings stepper is gone. */
+  assert(await page.getByRole('button', {name: 'More servings'}).count() === 0, 'servings stepper should be gone');
+  const scale = page.getByRole('combobox', {name: 'Amount to cook'});
+  assert((await scale.inputValue()) === '1', 'amount starts at 1x');
+  const opts = await scale.locator('option').allTextContents();
+  assert(opts.join(' ') === '0.5x 1x 1.5x 2x 3x 4x 5x 6x 7x 8x', 'amount options: ' + opts.join(' '));
+  assert((await scale.boundingBox()).height >= 44, 'amount dropdown should be 44px tall');
+  const hasRow = t => page.waitForFunction(x => [...document.querySelectorAll('[data-testid="ing-row"]')].some(r => r.textContent.includes(x)), t);
+  await scale.selectOption('8');
+  await hasRow('16 banana');
+  assert((await page.locator('[data-testid="makes"]').textContent()) === 'makes 32 servings', '8x makes 32');
+  await scale.selectOption('0.5');
+  await hasRow('1 banana');
+  assert((await page.locator('[data-testid="makes"]').textContent()) === 'makes 2 servings', 'half makes 2');
+  await scale.focus();                       // keyboard: arrow keys change a native select
+  await page.keyboard.press('ArrowDown');
+  assert((await scale.inputValue()) === '1', 'arrow down moves 0.5x to 1x');
+  await scale.selectOption('1.5');
+  await hasRow('3 banana');
 
   /* Add what is missing to the shopping list. */
   await page.getByRole('button', {name: 'Add missing to shopping'}).click();
@@ -116,16 +131,19 @@ try {
   await cm.getByRole('button', {name: 'Cook it'}).click();
   await page.locator('.toast', {hasText: 'Used'}).waitFor();
   const banana = (await api('GET', '/api/products?q=banana'))[0];
-  assert(banana.qty < 6 && banana.qty > 0, 'banana stock should drop, got ' + banana.qty);
+  assert(banana.qty === 3, '1.5x should use 3 of 6 bananas, left ' + banana.qty);
 
   /* Add to menu. */
   await page.getByRole('button', {name: 'Add to menu'}).click();
   const mm = modal(page);
   await mm.waitFor();
+  const menuScale = mm.getByRole('combobox', {name: 'Menu amount'});
+  assert((await menuScale.inputValue()) === '1.5', 'menu amount follows the page');
+  await menuScale.selectOption('2');
   await mm.getByRole('button', {name: 'Add', exact: true}).click();
   await page.locator('.toast', {hasText: 'Added to the menu'}).waitFor();
   const plan = await api('GET', '/api/plan?start=' + new Date().toISOString().slice(0, 10) + '&days=1');
-  assert(plan.days[0].meals.some(m => m.recipe_id === recipe.id), 'recipe should be planned today');
+  assert(plan.days[0].meals.some(m => m.recipe_id === recipe.id && m.servings === 8), '2x should be planned as 8 servings');
 
   await sleep(2600);   // let the toast stack clear before the screenshot
   await page.evaluate(() => window.scrollTo(0, 0));

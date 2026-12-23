@@ -73,7 +73,16 @@ function go(tab, param){
 }
 function refreshCurrent(){ if (Pad.current && Pad.current.id === 'recipes') Pad.show(); }
 
-/* Ingredient line with the quantity scaled to the chosen servings. */
+/* How much of a recipe to make. The API works in servings, so amount x the recipe's own servings is what gets sent. */
+const SCALES = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8];
+function scaleSelect(value, label, onchange){
+  const s = el('select', {'aria-label': label, 'data-testid': 'scale', style: 'width:auto;min-width:92px;min-height:44px', onchange},
+    SCALES.map(n => el('option', {value: String(n)}, n + 'x')));
+  s.value = String(value);
+  return s;
+}
+
+/* Ingredient line with the quantity scaled to the chosen amount. */
 function ingLine(i, factor){
   const q = i.qty == null ? '' : Pad.fmtQty(i.qty * factor);
   return [q, i.unit || '', i.name || ''].filter(Boolean).join(' ') + (i.note ? ' · ' + i.note : '');
@@ -504,16 +513,16 @@ async function detailView(box, id){
   }
   Pad.setHeader(r.title || 'Recipe', null, '');
 
-  let servings = Number(r.servings) || 4;
+  const baseServings = Number(r.servings) || 4;
+  let scale = 1, servings = baseServings;
   let lastCheck = null;
   let cookCleanup = null;
 
   const ingBox = el('div', {class: 'pad', 'data-testid': 'ingredients'});
-  const servingsEl = el('b', {'data-testid': 'servings'}, Pad.fmtQty(servings));
-  const stepper = el('div', {class: 'stepper'},
-    el('button', {type: 'button', 'aria-label': 'Fewer servings', onclick: () => setServings(servings - 1)}, '−'),
-    servingsEl,
-    el('button', {type: 'button', 'aria-label': 'More servings', onclick: () => setServings(servings + 1)}, '+'));
+  const makes = el('span', {class: 'sub', 'data-testid': 'makes', role: 'status'});
+  const drawMakes = () => { makes.textContent = 'makes ' + Pad.fmtQty(servings) + ' serving' + (servings === 1 ? '' : 's'); };
+  drawMakes();
+  const scaleEl = scaleSelect(scale, 'Amount to cook', () => setScale(Number(scaleEl.value)));
 
   const star = starRow(r.rating, rate);
   const favBtn = el('button', {class: 'chip', type: 'button', 'data-testid': 'favorite',
@@ -564,14 +573,13 @@ async function detailView(box, id){
   }
 
   function drawIngredients(){
-    const factor = servings / (Number(r.servings) || servings || 1);
     ingBox.replaceChildren();
     (r.ingredients || []).forEach((i, idx) => {
       const c = lastCheck && lastCheck.ingredients[idx];
       ingBox.append(el('div', {class: 'rc-ing', 'data-testid': 'ing-row'},
         c ? markFor(c) : el('span', 'rc-need', '·'),
         el('div', 'grow',
-          el('div', null, ingLine(i, factor)),
+          el('div', null, ingLine(i, scale)),
           c && c.status !== 'have' && c.missing_qty != null
             ? el('div', 'sub', 'need ' + Pad.fmtQty(c.missing_qty) + ' ' + (i.unit || 'more')) : null)));
     });
@@ -579,14 +587,19 @@ async function detailView(box, id){
   }
 
   async function refreshCheck(){
-    try { lastCheck = await Pad.api('GET', '/api/recipes/' + r.id + '/check?servings=' + servings); }
-    catch(e){ lastCheck = null; }
+    const asked = servings;
+    let chk = null;
+    try { chk = await Pad.api('GET', '/api/recipes/' + r.id + '/check?servings=' + asked); } catch(e){}
+    if (asked !== servings) return;   // the amount changed meanwhile; that change's own check draws
+    lastCheck = chk;
     drawIngredients();
   }
 
-  function setServings(n){
-    servings = Math.max(1, Math.round(n * 10) / 10);
-    servingsEl.textContent = Pad.fmtQty(servings);
+  function setScale(n){
+    scale = n;
+    servings = baseServings * n;
+    drawMakes();
+    lastCheck = null;   // the old marks belong to the old amount
     drawIngredients();
     refreshCheck();
   }
@@ -636,11 +649,12 @@ async function detailView(box, id){
     const date = el('input', {type: 'date', value: Pad.today(), 'aria-label': 'Menu date'});
     const slot = el('select', {'aria-label': 'Menu slot'}, SLOTS.map(s => el('option', {value: s}, s[0].toUpperCase() + s.slice(1))));
     slot.value = 'dinner';
-    const sv = el('input', {type: 'number', min: '1', step: 'any', value: String(servings), 'aria-label': 'Menu servings'});
-    Pad.modal({title: 'Add to menu', body: el('div', null, field('Date', date), el('div', 'grid2', field('Slot', slot), field('Servings', sv))),
+    const amount = scaleSelect(scale, 'Menu amount');
+    amount.style.width = '100%';
+    Pad.modal({title: 'Add to menu', body: el('div', null, field('Date', date), el('div', 'grid2', field('Slot', slot), field('Amount', amount))),
       actions: [
         {label: 'Add', primary: true, onClick: async close => {
-          await Pad.api('POST', '/api/plan', {date: date.value || Pad.today(), slot: slot.value, recipe_id: r.id, servings: Number(sv.value) || undefined});
+          await Pad.api('POST', '/api/plan', {date: date.value || Pad.today(), slot: slot.value, recipe_id: r.id, servings: baseServings * Number(amount.value)});
           close();
           Pad.toast('Added to the menu');
         }},
@@ -701,7 +715,7 @@ async function detailView(box, id){
   const actions = el('div', 'actions',
     action('Add missing to shopping', shop, 'action-shop', 'green'),
     action('Cook this', cookConfirm, 'action-cook'),
-    action('Cook mode', () => { if (cookCleanup) cookCleanup(); cookCleanup = cookMode(r, servings); }, 'action-cookmode', 'green'),
+    action('Cook mode', () => { if (cookCleanup) cookCleanup(); cookCleanup = cookMode(r, scale); }, 'action-cookmode', 'green'),
     action('Add to menu', addToMenu, 'action-menu', 'ghost'),
     action('Edit', () => openEdit(r), 'action-edit', 'ghost'),
     action('Print', () => window.print(), 'action-print', 'ghost'),
@@ -720,7 +734,7 @@ async function detailView(box, id){
     el('div', {style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0'}, star.node, favBtn),
     times, source,
     el('h2', null, 'Ingredients'),
-    el('div', {style: 'display:flex;align-items:center;gap:12px;margin-bottom:8px'}, el('span', 'sub', 'Servings'), stepper),
+    el('div', {style: 'display:flex;align-items:center;gap:12px;margin-bottom:8px'}, el('span', 'sub', 'Amount'), scaleEl, makes),
     ingBox,
     el('h2', null, 'Steps'), (r.steps || []).length ? steps : el('div', 'sub', 'No steps yet.'),
     r.notes ? el('div', null, el('h2', null, 'Notes'), el('p', null, r.notes)) : null,
@@ -736,9 +750,8 @@ async function detailView(box, id){
 
 /* ------------------------------------------------------------------ cook mode */
 
-function cookMode(r, servings){
+function cookMode(r, factor){
   const stepList = (r.steps && r.steps.length) ? r.steps : ['No steps written for this recipe yet.'];
-  const factor = servings / (Number(r.servings) || servings || 1);
   let idx = 0, wake = null, closed = false;
   const timers = [];
 

@@ -1,6 +1,6 @@
 /* Service worker: precache the app shell, cache-first for the shell, network-first for
    list/recipe/product GETs, and the cached "/" when a navigation is offline. */
-const VERSION = 'cove-v6';
+const VERSION = 'cove-v7';
 const SHELL = [
   '/', '/style.css', '/core.js', '/install.js', '/lists.js', '/planner.js', '/recipes.js', '/stock.js',
   '/chores.js', '/money.js', '/userfields.js', '/home.js', '/accounts.js', '/settings.js',
